@@ -1590,3 +1590,265 @@ async def test_no_cache_control_no_cache_point():
     tool_content = result[2]["content"]
     assert len(tool_content) == 1
     assert "toolResult" in tool_content[0]
+
+
+def test_request_metadata_parameter_support():
+    """Test that request_metadata is in supported parameters."""
+    config = AmazonConverseConfig()
+    supported_params = config.get_supported_openai_params(
+        model="bedrock/converse/us.anthropic.claude-sonnet-4-20250514-v1:0"
+    )
+    assert "request_metadata" in supported_params
+
+
+def test_request_metadata_transformation():
+    """Test that requestMetadata is properly transformed to top-level field."""
+    config = AmazonConverseConfig()
+
+    request_metadata = {
+        "cost_center": "engineering",
+        "user_id": "user123",
+        "session_id": "sess_abc123"
+    }
+
+    messages = [
+        {"role": "user", "content": "Hello!"},
+    ]
+
+    # Transform request with request_metadata
+    request_data = config.transform_request(
+        model="anthropic.claude-3-5-sonnet-20240620-v1:0",
+        messages=messages,
+        optional_params={"request_metadata": request_metadata},
+        litellm_params={},
+        headers={}
+    )
+
+    # Verify that requestMetadata appears as top-level field
+    assert "requestMetadata" in request_data
+    assert request_data["requestMetadata"] == request_metadata
+
+
+def test_request_metadata_validation():
+    """Test validation of requestMetadata constraints."""
+    config = AmazonConverseConfig()
+
+    messages = [{"role": "user", "content": "Hello!"}]
+
+    # Test valid metadata
+    valid_metadata = {
+        "cost_center": "engineering",
+        "user_id": "user123",
+    }
+
+    # Should not raise exception
+    config.transform_request(
+        model="anthropic.claude-3-5-sonnet-20240620-v1:0",
+        messages=messages,
+        optional_params={"request_metadata": valid_metadata},
+        litellm_params={},
+        headers={}
+    )
+
+    # Test too many items (max 16)
+    too_many_items = {f"key_{i}": f"value_{i}" for i in range(17)}
+
+    try:
+        config.transform_request(
+            model="anthropic.claude-3-5-sonnet-20240620-v1:0",
+            messages=messages,
+            optional_params={"request_metadata": too_many_items},
+            litellm_params={},
+            headers={}
+        )
+        assert False, "Should have raised validation error for too many items"
+    except Exception as e:
+        assert "maximum of 16 items" in str(e).lower()
+
+
+def test_request_metadata_key_constraints():
+    """Test key constraint validation."""
+    config = AmazonConverseConfig()
+
+    messages = [{"role": "user", "content": "Hello!"}]
+
+    # Test key too long (max 256 characters)
+    long_key = "a" * 257
+    invalid_metadata = {long_key: "value"}
+
+    try:
+        config.transform_request(
+            model="anthropic.claude-3-5-sonnet-20240620-v1:0",
+            messages=messages,
+            optional_params={"request_metadata": invalid_metadata},
+            litellm_params={},
+            headers={}
+        )
+        assert False, "Should have raised validation error for key too long"
+    except Exception as e:
+        assert "key length" in str(e).lower() or "256 characters" in str(e).lower()
+
+    # Test empty key
+    invalid_metadata = {"": "value"}
+
+    try:
+        config.transform_request(
+            model="anthropic.claude-3-5-sonnet-20240620-v1:0",
+            messages=messages,
+            optional_params={"request_metadata": invalid_metadata},
+            litellm_params={},
+            headers={}
+        )
+        assert False, "Should have raised validation error for empty key"
+    except Exception as e:
+        assert "key length" in str(e).lower() or "empty" in str(e).lower()
+
+
+def test_request_metadata_value_constraints():
+    """Test value constraint validation."""
+    config = AmazonConverseConfig()
+
+    messages = [{"role": "user", "content": "Hello!"}]
+
+    # Test value too long (max 256 characters)
+    long_value = "a" * 257
+    invalid_metadata = {"key": long_value}
+
+    try:
+        config.transform_request(
+            model="anthropic.claude-3-5-sonnet-20240620-v1:0",
+            messages=messages,
+            optional_params={"request_metadata": invalid_metadata},
+            litellm_params={},
+            headers={}
+        )
+        assert False, "Should have raised validation error for value too long"
+    except Exception as e:
+        assert "value length" in str(e).lower() or "256 characters" in str(e).lower()
+
+    # Test empty value (should be allowed)
+    valid_metadata = {"key": ""}
+
+    # Should not raise exception
+    config.transform_request(
+        model="anthropic.claude-3-5-sonnet-20240620-v1:0",
+        messages=messages,
+        optional_params={"request_metadata": valid_metadata},
+        litellm_params={},
+        headers={}
+    )
+
+
+def test_request_metadata_character_pattern():
+    """Test character pattern validation for keys and values."""
+    config = AmazonConverseConfig()
+
+    messages = [{"role": "user", "content": "Hello!"}]
+
+    # Test valid characters
+    valid_metadata = {
+        "cost-center_2024": "engineering@team#1",
+        "user:id": "$100.00",
+        "session+token": "/path/to=resource",
+    }
+
+    # Should not raise exception
+    config.transform_request(
+        model="anthropic.claude-3-5-sonnet-20240620-v1:0",
+        messages=messages,
+        optional_params={"request_metadata": valid_metadata},
+        litellm_params={},
+        headers={}
+    )
+
+
+def test_request_metadata_with_other_params():
+    """Test that request_metadata works alongside other parameters."""
+    config = AmazonConverseConfig()
+
+    request_metadata = {
+        "experiment": "test_A",
+        "user_type": "premium"
+    }
+
+    messages = [
+        {"role": "user", "content": "What's the weather?"},
+    ]
+
+    tools = [
+        {
+            "type": "function",
+            "function": {
+                "name": "get_weather",
+                "description": "Get the current weather",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "location": {"type": "string"}
+                    },
+                    "required": ["location"]
+                }
+            }
+        }
+    ]
+
+    # Transform request with multiple parameters including request_metadata
+    request_data = config.transform_request(
+        model="anthropic.claude-3-5-sonnet-20240620-v1:0",
+        messages=messages,
+        optional_params={
+            "request_metadata": request_metadata,
+            "tools": tools,
+            "max_tokens": 100,
+            "temperature": 0.7
+        },
+        litellm_params={},
+        headers={}
+    )
+
+    # Verify requestMetadata is at top level
+    assert "requestMetadata" in request_data
+    assert request_data["requestMetadata"] == request_metadata
+
+    # Verify other parameters are also processed correctly
+    assert "toolConfig" in request_data
+    assert "inferenceConfig" in request_data
+    assert request_data["inferenceConfig"]["temperature"] == 0.7
+
+
+def test_request_metadata_empty():
+    """Test handling of empty request_metadata."""
+    config = AmazonConverseConfig()
+
+    messages = [{"role": "user", "content": "Hello!"}]
+
+    # Empty dict should be allowed
+    request_data = config.transform_request(
+        model="anthropic.claude-3-5-sonnet-20240620-v1:0",
+        messages=messages,
+        optional_params={"request_metadata": {}},
+        litellm_params={},
+        headers={}
+    )
+
+    assert "requestMetadata" in request_data
+    assert request_data["requestMetadata"] == {}
+
+
+def test_request_metadata_not_provided():
+    """Test that requestMetadata is not included when not provided."""
+    config = AmazonConverseConfig()
+
+    messages = [{"role": "user", "content": "Hello!"}]
+
+    # No request_metadata provided
+    request_data = config.transform_request(
+        model="anthropic.claude-3-5-sonnet-20240620-v1:0",
+        messages=messages,
+        optional_params={},
+        litellm_params={},
+        headers={}
+    )
+
+    # requestMetadata should not be in the request
+    assert "requestMetadata" not in request_data
