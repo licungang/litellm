@@ -7,7 +7,7 @@
 ![Downloads](https://img.shields.io/pypi/dm/litellm)
 [![litellm](https://img.shields.io/badge/%20%F0%9F%9A%85%20liteLLM-OpenAI%7CAzure%7CAnthropic%7CPalm%7CCohere%7CReplicate%7CHugging%20Face-blue?color=green)](https://github.com/BerriAI/litellm)
 
-[![Deploy on Railway](https://railway.app/button.svg)](https://railway.app/template/DYqQAW?referralCode=t3ukrU)
+[![Deploy on Railway](https://railway.app/button.svg)](https://railway.com/deploy/DYqQAW?referralCode=t3ukrU&utm_medium=integration&utm_source=docs&utm_campaign=litellm)
 
 ![4BC6491E-86D0-4833-B061-9F54524B2579](https://github.com/BerriAI/litellm/assets/17561003/f5dd237b-db5e-42e1-b1ac-f05683b1d724)
 
@@ -155,7 +155,7 @@ All responses from the server are returned in the following format (for all LLM 
 
 1. Quick Start: Deploy on Railway
 
-   [![Deploy on Railway](https://railway.app/button.svg)](https://railway.app/template/DYqQAW?referralCode=t3ukrU)
+   [![Deploy on Railway](https://railway.app/button.svg)](https://railway.com/deploy/DYqQAW?referralCode=t3ukrU&utm_medium=integration&utm_source=docs&utm_campaign=litellm)
 
 2. `GCP`, `AWS`, `Azure`
    This project includes a `Dockerfile` allowing you to build and deploy a Docker Project on your providers
