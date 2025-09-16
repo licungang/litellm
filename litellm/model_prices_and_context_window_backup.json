@@ -5782,9 +5782,9 @@
         "output_cost_per_token": 7.9e-07,
         "litellm_provider": "groq",
         "mode": "chat",
-        "supports_function_calling": true,
+        "supports_function_calling": false,
         "supports_response_schema": true,
-        "supports_tool_choice": true
+        "supports_tool_choice": false
     },
     "groq/llama-3.3-70b-specdec": {
         "max_tokens": 8192,
@@ -19666,7 +19666,10 @@
         "max_output_tokens": 66536,
         "max_input_tokens": 262144,
         "litellm_provider": "vercel_ai_gateway",
-        "mode": "chat"
+        "mode": "chat",
+        "supports_function_calling": true,
+        "supports_parallel_function_calling": true,
+        "supports_tool_choice": true
     },
     "vercel_ai_gateway/mistral/codestral-embed": {
         "max_tokens": 0,
