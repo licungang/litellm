@@ -491,27 +491,50 @@ async def bedrock_llm_proxy_route(
     request_body = await _read_request_body(request=request)
     data: Dict[str, Any] = {}
     base_llm_response_processor = ProxyBaseLLMRequestProcessing(data=data)
-    try:
-        endpoint_parts = endpoint.split("/")
-        if "application-inference-profile" in endpoint:
-            # For application-inference-profile, include the profile ID part as well
-            model = "/".join(endpoint_parts[1:3])
+
+    # Handle the specific issue from GitHub #14478: /v1/messages/count_tokens
+    model = None
+    transformed_endpoint = endpoint
+
+    if endpoint == "v1/messages/count_tokens":
+        # Extract model from request body for count_tokens endpoint
+        if request_body and isinstance(request_body, dict) and "model" in request_body:
+            model = request_body["model"]
+            transformed_endpoint = f"model/{model}/count-tokens"
         else:
-            model = endpoint_parts[1]
-    except Exception:
+            raise HTTPException(
+                status_code=400,
+                detail={"error": "Model is required in request body for v1/messages/count_tokens endpoint"}
+            )
+    else:
+        # Traditional Bedrock endpoint format: /model/{model}/{action}
+        try:
+            endpoint_parts = endpoint.split("/")
+            if "application-inference-profile" in endpoint:
+                # For application-inference-profile, include the profile ID part as well
+                model = "/".join(endpoint_parts[1:3])
+            else:
+                model = endpoint_parts[1]
+        except Exception:
+            raise HTTPException(
+                status_code=400,
+                detail={
+                    "error": "Model missing from endpoint. Expected format: /model/<Model>/<endpoint>. Got: "
+                    + endpoint,
+                },
+            )
+
+    if not model:
         raise HTTPException(
             status_code=400,
-            detail={
-                "error": "Model missing from endpoint. Expected format: /model/<Model>/<endpoint>. Got: "
-                + endpoint,
-            },
-        ) 
+            detail={"error": "Model is required"}
+        )
 
     data["method"] = request.method
-    data["endpoint"] = endpoint
+    data["endpoint"] = transformed_endpoint
     data["data"] = request_body
     data["custom_llm_provider"] = "bedrock"
-    
+
     try:
         result = await base_llm_response_processor.base_passthrough_process_llm_request(
             request=request,
@@ -538,6 +561,7 @@ async def bedrock_llm_proxy_route(
             user_api_key_dict=user_api_key_dict,
             proxy_logging_obj=proxy_logging_obj,
         )
+
 
 
 @router.api_route(

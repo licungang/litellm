@@ -684,3 +684,38 @@ async def test_vertex_ai_gemini_token_counting_with_contents(model_name):
 
     prompt_tokens_details = response.original_response.get("promptTokensDetails")
     assert prompt_tokens_details is not None
+
+
+@pytest.mark.asyncio
+async def test_bedrock_count_tokens_endpoint_fix_github_14478():
+    """Test that /bedrock/v1/messages/count_tokens correctly extracts model from request body (fixes GitHub issue #14478)."""
+    from unittest.mock import patch
+    from fastapi.testclient import TestClient
+    from litellm.proxy.proxy_server import app
+
+    # Mock the base_passthrough_process_llm_request to verify endpoint transformation
+    with patch('litellm.proxy.common_request_processing.ProxyBaseLLMRequestProcessing.base_passthrough_process_llm_request') as mock_process:
+        # Configure the mock to return a success response
+        mock_process.return_value = {"input_tokens": 31}
+
+        client = TestClient(app)
+
+        # Test the exact endpoint from GitHub issue #14478
+        response = client.post(
+            "/bedrock/v1/messages/count_tokens",
+            json={
+                "model": "anthropic.claude-3-sonnet-20240229-v1:0",
+                "messages": [{"role": "user", "content": "Hello!"}]
+            },
+            headers={"Authorization": "Bearer test-key"}
+        )
+
+        # Should succeed instead of "Invalid model name passed in model=messages" error
+        assert response.status_code == 200
+
+        # Verify the processing function was called
+        mock_process.assert_called_once()
+        call_kwargs = mock_process.call_args[1]
+
+        # Verify model was extracted from request body correctly (not from endpoint path)
+        assert call_kwargs["model"] == "anthropic.claude-3-sonnet-20240229-v1:0"
